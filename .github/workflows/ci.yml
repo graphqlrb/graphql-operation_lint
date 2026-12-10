@@ -37,7 +37,7 @@ jobs:
           repository: ${{ vars.GRAPHQL_LINT_CORE_REPOSITORY }}
           path: .deps/graphql-lint_core
           persist-credentials: false
-      - uses: ruby/setup-ruby@20eb24b0d509e2b9ed9b6d42ddfeb992915e0564 # v1.341.0
+      - uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
