@@ -63,12 +63,12 @@ module GraphQL
 
         def on_operation(event) = check(event)
         def on_fragment(event) = check(event)
-        def on_inline_fragment(event) = check(event)
+        def on_inline_fragment(event) = check(event, event.ancestors.last || event.document_definition.node)
         def on_field(event) = check(event)
 
         private
 
-        def check(event)
+        def check(event, enclosing = nil)
           type = event.type
           return unless type && !event.node.selections.empty?
           return if options[:ignore_types].match?(type.coordinate)
@@ -76,7 +76,8 @@ module GraphQL
           required = options[:fields] & type.fields.keys
           return if required.empty?
 
-          (required - @resolver.selected_fields(event.node, type)).each do |field|
+          missing = [event.node, *enclosing].reduce(required) { |fields, node| fields - @resolver.selected_fields(node, type) }
+          missing.each do |field|
             report(event, :missing, type: type.name, field: field, data: { field: field, type: type.name })
           end
         end

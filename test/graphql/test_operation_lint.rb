@@ -148,6 +148,25 @@ class OperationLintTest < Minitest::Test
     assert_equal "User.friends", findings.first.coordinate
   end
 
+  def test_require_selections_counts_fields_selected_around_an_inline_fragment
+    types = GraphQL::Schema.from_definition(<<~GRAPHQL)
+      type Query { user: User search: [Result!]! }
+      union Result = User | Team
+      type User { id: ID! name: String }
+      type Team { id: ID! name: String }
+    GRAPHQL
+    documents = {
+      "around.gql" => "query Around { user { id ... on User { name } ... @include(if: true) { name } } }",
+      "beside.gql" => "query Beside { search { ... on User { id } ... on User { name } } }",
+      "fragment.gql" => "fragment Bits on User { ...Id ... on User { name } } fragment Id on User { id }",
+      "missing.gql" => "query Missing { search { ... on User { id } ... on Team { name } } }"
+    }
+    result = lint(documents, schema: types, rules: { "require-selections" => "warning" })
+    findings = result.diagnostics.select { |diagnostic| diagnostic.rule_id == "require-selections" }
+    assert_equal [["missing.gql", "The selection set on `Team` does not select `id`."]],
+      findings.map { |diagnostic| [diagnostic.location.path, diagnostic.message] }
+  end
+
   def test_duplicate_arguments_are_compared_without_source_order
     docs = { "q.gql" => <<~GRAPHQL }
       query Q {
