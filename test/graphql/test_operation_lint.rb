@@ -86,6 +86,15 @@ class OperationLintTest < Minitest::Test
     assert_match(/Leaf/, diagnostic(result, "no-one-place-fragments").message)
   end
 
+  def test_deprecation_reasons_end_with_one_period
+    schema = GraphQL::Schema.from_definition(<<~GRAPHQL)
+      type Query { a: Int @deprecated(reason: "Use b.") b: Int @deprecated(reason: "Use c") }
+    GRAPHQL
+    result = lint({ "query.gql" => "query GetNumbers { a b }" }, schema: schema)
+    messages = result.diagnostics.select { |diagnostic| diagnostic.rule_id == "no-deprecated" }.map(&:message)
+    assert_equal ["Use b.", "Use c."], messages.map { |message| message.split("reason: ").last }
+  end
+
   def test_deprecated_literal_members_are_reported_once_with_all_operations
     documents = {
       "query.gql" => "query GetUser { ...Shared } query ListUsers { ...Shared }",

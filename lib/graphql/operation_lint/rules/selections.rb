@@ -11,7 +11,7 @@ module GraphQL
         requires_schema true
         option :include, type: :string_list, default: %w[fields arguments input_fields enum_values]
         option :ignore, type: :coordinate_patterns, default: []
-        message :deprecated, "`%{operation}` uses deprecated %{kind} `%{coordinate}`. Deprecation reason: %{reason}."
+        message :deprecated, "`%{operation}` uses deprecated %{kind} `%{coordinate}`. Deprecation reason: %{reason}"
         suggestion :deprecated, "Migrate to the alternative described in the deprecation reason."
 
         KINDS = {
@@ -39,7 +39,8 @@ module GraphQL
             next if options[:ignore].match?(event.coordinate)
 
             report(event, :deprecated, coordinate: event.coordinate, operation: event.document_definition.display_name,
-              kind: kind, reason: deprecation.reason, data: { reason: deprecation.reason, kind: option })
+              kind: kind, reason: deprecation.reason.strip.sub(/(?<![.!?])\z/, "."),
+              data: { reason: deprecation.reason, kind: option })
           end
         end
       end
