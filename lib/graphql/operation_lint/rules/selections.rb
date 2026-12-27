@@ -47,7 +47,7 @@ module GraphQL
       class RequireSelections < Rule
         id "require-selections"
         category :selection
-        description "Select the configured fields on types that define them."
+        description "Select the configured fields on types that define them. Root operation types are not checked."
         default_severity :warning
         requires_schema true
         option :fields, type: :string_list, default: ["id"]
@@ -59,6 +59,7 @@ module GraphQL
         def setup(context)
           super
           @resolver = SelectionResolver.new(context.index, context.document_set)
+          @reported = {}.compare_by_identity
         end
 
         def on_operation(event) = check(event)
@@ -70,13 +71,15 @@ module GraphQL
 
         def check(event, enclosing = nil)
           type = event.type
-          return unless type && !event.node.selections.empty?
+          return unless type && !type.root_kind && !event.node.selections.empty?
           return if options[:ignore_types].match?(type.coordinate)
 
           required = options[:fields] & type.fields.keys
           return if required.empty?
 
           missing = [event.node, *enclosing].reduce(required) { |fields, node| fields - @resolver.selected_fields(node, type) }
+          missing -= @reported.fetch(enclosing, [])
+          @reported[event.node] = missing
           missing.each do |field|
             report(event, :missing, type: type.name, field: field, data: { field: field, type: type.name })
           end

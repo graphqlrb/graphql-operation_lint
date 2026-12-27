@@ -167,6 +167,22 @@ class OperationLintTest < Minitest::Test
       findings.map { |diagnostic| [diagnostic.location.path, diagnostic.message] }
   end
 
+  def test_require_selections_reports_a_selection_set_once_and_no_root_types
+    types = GraphQL::Schema.from_definition(<<~GRAPHQL)
+      interface Node { id: ID! }
+      type Query implements Node { id: ID! node: Node }
+      type User implements Node { id: ID! name: String query: Query }
+      type Team implements Node { id: ID! name: String }
+    GRAPHQL
+    documents = {
+      "once.gql" => "query Once { node { ... on User { name query { node { id } } } ... on Team { name } } }",
+      "root.gql" => "fragment Root on Query { node { id } ... on Query { node { id } } }"
+    }
+    result = lint(documents, schema: types, rules: { "require-selections" => "warning" })
+    findings = result.diagnostics.select { |diagnostic| diagnostic.rule_id == "require-selections" }
+    assert_equal [["once.gql", "Query.node"]], findings.map { |diagnostic| [diagnostic.location.path, diagnostic.coordinate] }
+  end
+
   def test_duplicate_arguments_are_compared_without_source_order
     docs = { "q.gql" => <<~GRAPHQL }
       query Q {

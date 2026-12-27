@@ -141,7 +141,7 @@ Default severity `warning`.
 
 ### `require-selections`
 
-Select the configured fields on types that define them.
+Select the configured fields on types that define them. Root operation types are not checked.
 
 Default severity `warning`.
 This rule requires a schema.
