@@ -38,6 +38,8 @@ rules:
   no-deprecated: error
 ```
 
+With `fragment_resolution: global`, a file sees the fragments of every document. If several files define a fragment of the same name, a comment such as `#import "./user.fragment.graphql"` selects one. `same_file` ignores fragments of other files.
+
 See the [rule reference](docs/rules.md) for configurable checks and options. Use `rules` to see preset membership. Choose `strict` for filename, document layout, and selection limits. Choose `all` to enable every rule with its default options.
 
 ```sh
