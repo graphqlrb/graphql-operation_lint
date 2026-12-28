@@ -48,12 +48,6 @@ module GraphQL
         message :exceeded, "Operation `%{operation}` reaches depth %{count}, exceeding %{max}. Deepest path: %{path}."
         suggestion :exceeded, "Split the operation or remove unnecessary nested selections."
 
-        def on_operation(event)
-          super
-          @deepest = []
-          @deepest_location = nil
-        end
-
         def on_field(event)
           return if !options[:count_introspection] && event.ancestors.any? { |field| field.name.start_with?("__") }
 

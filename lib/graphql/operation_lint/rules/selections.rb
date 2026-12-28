@@ -153,7 +153,6 @@ module GraphQL
               raise Core::ConfigError, "Each restricted-fields.options.fields entry must be a mapping."
             end
 
-            entry = entry.transform_keys(&:to_s)
             unknown = entry.keys - %w[coordinate allow_paths allow_operations message]
             if !unknown.empty? || !entry["coordinate"].is_a?(String) || entry["coordinate"].empty?
               raise Core::ConfigError, "Each restricted field needs a coordinate and accepts allow_paths, allow_operations, and message."
