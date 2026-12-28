@@ -15,7 +15,7 @@ module GraphQL
       def add_options(parser, overrides, _arguments)
         document_globs = []
         schemas = []
-        parser.on("--documents GLOB", "Read .graphql and .gql documents matching a glob.") do |glob|
+        parser.on("--documents GLOB", "Read the documents in .graphql, .gql, JavaScript, and TypeScript files matching a glob.") do |glob|
           document_globs << glob
         end
         parser.on("--schema SOURCE", "Supply a schema source.") { |source| schemas << source }
