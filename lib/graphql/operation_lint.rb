@@ -39,6 +39,10 @@ module GraphQL
       Rules::MaxOperationsPerFile, Rules::LoneExecutableDefinition, Rules::SelectionSetDepth, Rules::MaxAliases,
       Rules::MaxRootFields, Rules::MaxSelections, Rules::RequireSelections, Rules::NoDuplicateFields, Rules::RestrictedFields
     ].to_h { |rule| [rule.id, rule] }.merge(Rules::SpecBridge::RULES).freeze
+    BUILT_INS.each do |id, rule|
+      section = id.start_with?("spec/") ? "graphql-validation" : id
+      rule.docs_url("https://github.com/graphqlrb/graphql-operation_lint/blob/main/docs/rules.md##{section}")
+    end
     PRESETS = %w[recommended strict all].to_h do |name|
       data = Psych.safe_load_file(File.join(ROOT, "presets", "#{name}.yml"), aliases: false)
       [name, data]

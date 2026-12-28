@@ -22,8 +22,19 @@ class OperationLintCLITest < Minitest::Test
       stdout, stderr, status = cli(directory, "check", "--format", "json", "--format", "sarif:result.sarif")
       assert_equal 1, status.exitstatus, stderr
       assert_equal ["spec/fields-on-correct-type"], JSON.parse(stdout).fetch("diagnostics").map { |item| item.fetch("rule") }
-      assert_equal "2.1.0", JSON.parse(File.read(File.join(directory, "result.sarif"))).fetch("version")
+      sarif = JSON.parse(File.read(File.join(directory, "result.sarif")))
+      assert_equal "2.1.0", sarif.fetch("version")
+      links = sarif.dig("runs", 0, "tool", "driver", "rules").map { |rule| rule["helpUri"] }
+      refute_empty links
+      assert links.all? { |link| link.start_with?("https://github.com/graphqlrb/graphql-operation_lint/blob/main/docs/rules.md#") }, links
     end
+  end
+
+  def test_every_rule_links_to_a_section_of_the_reference
+    reference = File.readlines(File.expand_path("../../docs/rules.md", __dir__), chomp: true)
+    sections = reference.grep(/\A\#{2,3} /).map { |line| line.sub(/\A#+ /, "").delete("`").downcase.tr(" ", "-") }
+    links = GraphQL::OperationLint::BUILT_INS.values.map { |rule| rule.docs_url[/#(.+)\z/, 1] }
+    assert_empty links - sections
   end
 
   def test_cli_can_check_positions_and_use_same_file_fragment_resolution
