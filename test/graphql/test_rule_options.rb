@@ -68,6 +68,7 @@ class TestRuleOptions < Minitest::Test
       [{}, "query A { a a: b a(x: 1) a(x: 2) }", []],
       [{}, "query A { a(x: 1, y: [E, $v, null]) a(y: [E, $v, null], x: 1) }", ["a:37"]],
       [{}, 'query A { a(x: E) a(x: "E") b(x: $v) b(x: "v") c(x: null) c(x: {}) d(x: {a: 1}) d(x: {a: 2}) }', []],
+      [{}, "query A { x: a y: a a: a a }", ["a:26"]],
       [{}, "query A { a { b b } ... on Query { c c } d { c } }\nfragment F on Query { a a }", ["a:17", "a:38", "b:25"]]
     ],
     "no-deprecated" => [
@@ -80,7 +81,8 @@ class TestRuleOptions < Minitest::Test
         ["a:11 User id", "c:14 User id"]],
       [{"fields" => %w[id uuid missing]}, "query A { user { id } }\nquery B { user { name } }", ["a:11 User uuid", "b:11 User id", "b:11 User uuid"]],
       [{"ignore_types" => ["User"]}, "query A { user { name } node { __typename } }", ["a:25 Node id"]],
-      [{}, "query A { node { ... on User { id } } }\nfragment F on User { name }", ["a:11 Node id", "b:1 User id"]]
+      [{}, "query A { node { ... on User { id } } }\nfragment F on User { name }", ["a:11 Node id", "b:1 User id"]],
+      [{}, "fragment F on User { ...F ...Missing name }", ["a:1 User id"]]
     ],
     "restricted-fields" => [
       [{"fields" => [{"coordinate" => "User"}]}, "query A { node { id ... on User { name } } }\nquery B { user { id } }\nfragment F on User { id }",
@@ -88,7 +90,9 @@ class TestRuleOptions < Minitest::Test
       [{"fields" => [{"coordinate" => "Search.*"}, {"coordinate" => "Query.user(old:)"}]}, "query A($s: Search) { user(old: 1, filter: {tag: NEW}) { id } }",
         ["a:28 Query.user(old:)", "a:45 Search.tag"]],
       [{"fields" => [{"coordinate" => "User.name", "allow_operations" => ["Admin*"], "allow_paths" => ["c.*"]}]},
-        "query AdminList { user { name } }\nquery List { user { name } }\nquery Other { user { name } }\n{ user { name } }", ["b:21 User.name", "d:10 User.name"]]
+        "query AdminList { user { name } }\nquery List { user { name } }\nquery Other { user { name } }\n{ user { name } }", ["b:21 User.name", "d:10 User.name"]],
+      [{"fields" => [{"coordinate" => "User.name", "allow_operations" => ["List", "<anonymous>@c*"]}]},
+        "query List { user { name } }\nquery List { user { name } }\n{ user { name } }\n{ user { name } }", ["d:10 User.name"]]
     ]
   }.freeze
 
@@ -100,14 +104,40 @@ class TestRuleOptions < Minitest::Test
     end
   end
 
+  def test_default_limits
+    {"selection-set-depth" => [10, ->(count) { "query A { #{"a { " * (count - 1)}a#{" }" * count}" }],
+      "max-aliases" => [10, ->(count) { "query A { #{"x: a " * count}}" }],
+      "max-root-fields" => [10, ->(count) { "query A { #{"a " * count}}" }],
+      "max-selections" => [500, ->(count) { "query A { #{"a " * count}}" }]}.each do |rule, (max, document)|
+      counts = [max, max + 1].map { |count| lint(rule, {}, document.call(count)).diagnostics.map { |item| item.data.fetch(:count) } }
+      assert_equal [[], [max + 1]], counts, rule
+    end
+  end
+
+  def test_limits_say_where_to_start
+    related = lambda do |rule, options, document|
+      item = lint(rule, options, document).diagnostics.fetch(0).to_h
+      item.fetch(:related).map { |other| [other.fetch(:location).values_at(:path, :column), other.fetch(:message)] }
+    end
+    document = "query A { x: a ...F } fragment F on User { x: a y: b }"
+    assert_equal [[["a.graphql", 44], "2 aliases in this definition"]], related.call("max-aliases", {"max" => 1}, document)
+    assert_empty related.call("max-root-fields", {"max" => {"query" => 0}}, document)
+  end
+
+  def test_duplicate_fields_of_one_selection_set_have_different_fingerprints
+    fingerprints = lint("no-duplicate-fields", {}, "query A { a a b b }").diagnostics.map(&:fingerprint)
+    assert_equal [2, 2], [fingerprints.size, fingerprints.uniq.size]
+  end
+
   def test_rejects_options_that_would_check_nothing
-    [["max-aliases", {"max" => -1}], ["max-root-fields", {"max" => {"queries" => 1}}], ["max-root-fields", {"max" => {"query" => "1"}}],
+    %w[operations query mutation subscription fragments variables].map { |kind| ["naming-convention", {kind => {"style" => "camel"}}] }.push(
+      ["max-aliases", {"max" => -1}], ["max-root-fields", {"max" => {"queries" => 1}}], ["max-root-fields", {"max" => {"query" => "1"}}],
       ["max-operations-per-file", {"max" => -1}], ["match-document-filename", {"suffixes" => {"queries" => "x"}}],
       ["match-document-filename", {"suffixes" => {"query" => 1}}], ["no-deprecated", {"include" => ["types"]}],
       ["restricted-fields", {"fields" => ["User.id"]}], ["restricted-fields", {"fields" => [{"coordinate" => ""}]}],
       ["restricted-fields", {"fields" => [{"coordinate" => "User", "paths" => []}]}],
       ["restricted-fields", {"fields" => [{"coordinate" => "User", "allow_paths" => "a"}]}],
-      ["restricted-fields", {"fields" => [{"coordinate" => "User", "message" => 1}]}]].each do |rule, options|
+      ["restricted-fields", {"fields" => [{"coordinate" => "User", "message" => 1}]}]).each do |rule, options|
       result = lint(rule, options, "query A { user { id } }")
       assert_equal [2, ["core/config-error"]], [result.exit_status, result.diagnostics.map(&:rule_id)], "#{rule} #{options}"
     end
