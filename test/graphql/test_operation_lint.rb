@@ -193,6 +193,14 @@ class OperationLintTest < Minitest::Test
     assert_equal [["once.gql", "Query.node"]], findings.map { |diagnostic| [diagnostic.location.path, diagnostic.coordinate] }
   end
 
+  def test_require_selections_checks_an_interface_that_no_type_implements
+    documents = { "q.gql" => "query Q { node { __typename } }", "r.gql" => "query R { node { id } }" }
+    with_file("schema.graphql", "type Query { node: Node } interface Node { id: ID! }") do |schema|
+      result = lint(documents, schema: schema, config: { version: 1, extends: [], rules: { "require-selections" => "warning" } })
+      assert_equal [["require-selections", "q.gql"]], result.diagnostics.map { |item| [item.rule_id, item.location&.path] }
+    end
+  end
+
   def test_duplicate_arguments_are_compared_without_source_order
     docs = { "q.gql" => <<~GRAPHQL }
       query Q {
@@ -249,6 +257,40 @@ class OperationLintTest < Minitest::Test
     refute_includes ids(lint(documents, rules: options)), "app/limit-friends"
   end
 
+  def test_a_rule_that_walks_operations_sees_a_fragment_once_for_each_operation
+    rule = Class.new(GraphQL::OperationLint::Rule) do
+      id "app/fields-of-operations"
+      requires_schema
+      walk :operations
+      def on_field(field) = report(field, :selected)
+    end
+    assert_same rule, GraphQL::OperationLint.register_rule(rule)
+
+    documents = { "q.gql" => "query Q { ...Shared } query R { ...Shared } fragment Shared on Query { other }" }
+    operations = lambda do |**input|
+      result = lint(documents, config: { version: 1, extends: [], rules: { "app/fields-of-operations" => "error" } }, **input)
+      result.diagnostics.select { |item| item.rule_id == "app/fields-of-operations" }.map(&:operations)
+    end
+    assert_equal [["Q"], ["R"]], operations.call(schema: schema)
+    assert_empty operations.call
+  end
+
+  def test_only_new_rules_with_a_namespace_can_be_registered
+    core_rule = Class.new(GraphQL::LintCore::Rule) { id "app/other-base" }
+    without_id = Class.new(GraphQL::OperationLint::Rule)
+    without_namespace = Class.new(GraphQL::OperationLint::Rule) { id "no-namespace" }
+    [:"app/symbol", core_rule, without_id, without_namespace].each do |rule|
+      error = assert_raises(GraphQL::LintCore::ConfigError, rule.inspect) { GraphQL::OperationLint.register_rule(rule) }
+      assert_match(/require a namespace and must inherit/, error.message)
+    end
+
+    first, second = Array.new(2) { Class.new(GraphQL::OperationLint::Rule) { id "app/registered-twice" } }
+    GraphQL::OperationLint.register_rule(first)
+    error = assert_raises(GraphQL::LintCore::ConfigError) { GraphQL::OperationLint.register_rule(second) }
+    assert_equal "Rule `app/registered-twice` is already registered.", error.message
+    assert_same first, GraphQL::OperationLint.rules.fetch("app/registered-twice")
+  end
+
   def test_exclude_only_and_except_narrow_what_is_reported
     documents = { "a/q.gql" => "query one { user { legacy missing } }", "b/q.gql" => "query two { user { legacy } }" }
     found = lambda do |settings = {}, **config|
@@ -270,6 +312,10 @@ class OperationLintTest < Minitest::Test
     result = lint({ "q.gql" => "query Q { other }" }, rules: { "no-deprecate" => "error" })
     assert_equal 2, result.exit_status
     assert_equal "Unknown operation rule `no-deprecate`. Did you mean no-deprecated?", result.diagnostics.fetch(0).message
+    %i[only except].each do |setting|
+      result = lint({ "q.gql" => "query Q { other }" }, config: { version: 1, setting => ["no-deprecate"] })
+      assert_equal ["Unknown operation rule `no-deprecate`. Did you mean no-deprecated?"], result.diagnostics.map(&:message), setting
+    end
   end
 
   def test_a_rule_that_raises_is_reported_once_and_the_others_still_run
@@ -278,12 +324,111 @@ class OperationLintTest < Minitest::Test
       def on_field(field) = raise("cannot check #{field.node.name}")
     end
     GraphQL::OperationLint.register_rule(rule)
-    result = lint({ "q.gql" => "query q { a b }" }, rules: { "app/broken" => "warning" })
+    result = nil
+    check = ->(config) { lint({ "q.gql" => "query q { a b }" }, rules: { "app/broken" => "warning" }, config: config) }
+    assert_silent { result = check.call({ version: 1 }) }
 
     assert_equal 1, result.exit_status
-    assert_equal ["Rule `app/broken` failed: cannot check a"],
-      result.diagnostics.select { |item| item.rule_id == "core/rule-error" }.map(&:message)
+    assert_equal [["Rule `app/broken` failed: cannot check a", 11]],
+      result.diagnostics.select { |item| item.rule_id == "core/rule-error" }.map { |item| [item.message, item.location.column] }
     assert_includes ids(result), "naming-convention"
+    assert_output("", /cannot check a/) { check.call({ version: 1, debug: true }) }
+  end
+
+  def test_a_rule_can_be_turned_off_or_on_without_a_severity
+    rules = { "no-duplicate-fields" => false, "no-anonymous-operations" => true }
+    result = lint({ "q.gql" => "{ a a }" }, config: { version: 1, extends: [], rules: rules })
+    assert_equal [["no-anonymous-operations", :error]],
+      result.diagnostics.map { |item| [item.rule_id, item.severity] }
+  end
+
+  def test_reports_how_many_rules_need_a_schema
+    rules = %w[no-deprecated require-selections restricted-fields spec/scalar-leafs spec/known-fragment-names naming-convention]
+    result = lint({ "q.gql" => "query Q { a }" }, config: { version: 1, extends: [], rules: rules.to_h { |rule| [rule, "error"] } })
+    assert_equal ["Skipped 4 rules because no schema was supplied."], result.diagnostics.map(&:message)
+  end
+
+  def test_result_counts_the_documents
+    result = lint({ "a.gql" => "query A { a } query B { ...C }", "c.gql" => "fragment C on Query { a }", "d.gql" => "fragment D on Query { a }" })
+    assert_equal({ documents: 3, operations: 2, fragments: 2 }, result.stats.slice(:documents, :operations, :fragments))
+  end
+
+  def test_unusable_input_ends_the_run
+    documents = { "q.gql" => "{ missing }" }
+    result = nil
+    assert_silent { result = lint({}) }
+    assert_equal [[2, "core/config-error", true, "No GraphQL documents match the specified input."]], outcome(result)
+    assert_output("", /No GraphQL documents match/) { lint({}, config: { version: 1, debug: true }) }
+
+    with_file("schema.graphql", "type Query {") do |schema|
+      assert_equal [[2, "core/syntax-error", true]], outcome(lint(documents, schema: schema)).map { |item| item.first(3) }
+    end
+
+    source = Object.new
+    def source.each_document = raise("cannot list documents")
+    assert_equal [[3, "core/internal-error", false, "cannot list documents"]], outcome(lint(source))
+  end
+
+  def test_suppression_comments_work_in_documents_and_schemas
+    documents = { "q.gql" => "# graphql-lint-disable-file no-anonymous-operations\n{ other }" }
+    config = { version: 1, suppression: { report_unused: "warning" } }
+    with_file("schema.graphql", "# graphql-lint-disable-file\ntype Query { other: Int }") do |schema|
+      result = lint(documents, schema: schema, config: config)
+      assert_equal [["schema.graphql", "core/unused-suppression"]],
+        result.reportable.map { |item| [File.basename(item.location.path), item.rule_id] }
+    end
+  end
+
+  def test_extensions_of_the_configuration_can_register_rules
+    with_file("extension.rb", <<~RUBY) do |extension|
+      GraphQL::OperationLint.register_rule(Class.new(GraphQL::OperationLint::Rule) do
+        id "app/extension"
+        def on_operation(operation) = report(operation, :seen)
+      end)
+    RUBY
+      result = lint({ "q.gql" => "query Q { a }" }, config: { version: 1, require: [extension], rules: { "app/extension" => "error" } })
+      assert_includes ids(result), "app/extension"
+    end
+  end
+
+  def test_validation_stops_at_the_configured_limits
+    limits = []
+    probe = TracePoint.new(:call) { |call| limits << %i[timeout max_errors].map { |name| call.binding.local_variable_get(name) } }
+    documents = { "q.gql" => "query Q { #{Array.new(110) { |number| "f#{number} " }.join}}" }
+    counts = [{}, { validation: { timeout: 90.5, max_errors: 7 } }].map do |settings|
+      probe.enable(target: GraphQL::StaticValidation::Validator.instance_method(:validate)) do
+        ids(lint(documents, schema: schema, config: { version: 1, **settings })).count("spec/fields-on-correct-type")
+      end
+    end
+    assert_equal [[5, 100], [90.5, 7]], limits
+    assert_equal [100, 7], counts
+  end
+
+  def test_test_helper_lints_a_directory_of_fixtures
+    require "graphql/operation_lint/test_helper"
+    helper = Object.new.extend(GraphQL::OperationLint::TestHelper)
+    Dir.mktmpdir do |home|
+      Dir.mkdir(File.join(home, "sub"))
+      File.write(File.join(home, "a.graphql"), "query A { b { missing } }")
+      File.write(File.join(home, "sub/b.gql"), "query B { b }")
+      File.write(File.join(home, "notes.txt"), "not a document")
+      found = lambda do |directory|
+        result = helper.lint_fixture(directory, rules: { "spec/fields-on-correct-type" => "error" }, config: { version: 1, extends: [] })
+        [result.stats.fetch(:documents), result.diagnostics.map { |item| [item.rule_id, item.location&.path] }]
+      end
+      assert_equal [2, [["operation/schema-less", nil]]], found.call(home)
+
+      File.write(File.join(home, "schema.graphql"), "type Query { b: Query }")
+      assert_equal [2, [["spec/fields-on-correct-type", "a.graphql"]]], found.call(home)
+
+      previous = ENV["HOME"]
+      begin
+        ENV["HOME"] = home
+        assert_equal [2, [["spec/fields-on-correct-type", "a.graphql"]]], found.call("~")
+      ensure
+        ENV["HOME"] = previous
+      end
+    end
   end
 
   def test_rake_task_fails_when_an_operation_has_errors
@@ -301,6 +446,40 @@ class OperationLintTest < Minitest::Test
       File.write(document, "{ a }")
       output, = capture_io { assert_equal 1, assert_raises(SystemExit) { task.execute }.status }
       assert_includes output, "no-anonymous-operations"
+    end
+  end
+
+  def test_rake_task_is_described_and_needs_no_options
+    require "graphql/operation_lint/rake_task"
+    recorded = Rake::TaskManager.record_task_metadata
+    Rake::TaskManager.record_task_metadata = true
+    Dir.mktmpdir do |directory|
+      File.write(File.join(directory, "q.graphql"), "query Q { a }")
+      File.write(File.join(directory, ".graphql-operation-lint.yml"), "version: 1\ndocuments: { include: [q.graphql] }\n")
+      GraphQL::OperationLint::RakeTask.new
+      task = Rake::Task[:operation_lint]
+      assert_equal "Lint GraphQL operations", task.comment
+      assert_output(/no schema was supplied/) { Dir.chdir(directory) { task.execute } }
+    end
+  ensure
+    Rake::TaskManager.record_task_metadata = recorded
+  end
+
+  def test_invalid_settings_are_configuration_errors
+    timeout = "validation.timeout must be a positive number."
+    max_errors = "validation.max_errors must be a positive integer."
+    [
+      [{ documents: { include: "a" } }, "documents.include must be a list of strings."],
+      [{ documents: { exclude: [1] } }, "documents.exclude must be a list of strings."],
+      [{ documents: { fragment_resolution: "local" } }, "documents.fragment_resolution must be one of global, same_file."],
+      [{ schema: { source: [] } }, "Unknown setting schema.source. Did you mean \"sources\"?"],
+      [{ schema: { prelude: "a" } }, "schema.prelude must be a list of strings."],
+      [{ schema: { skip_checks: "a" } }, "schema.skip_checks must be a list of strings."],
+      [{ validation: { time_out: 1 } }, "Unknown setting validation.time_out. Did you mean \"timeout\"?"],
+      *["5", 0, -1, Float::INFINITY].map { |value| [{ validation: { timeout: value } }, timeout] },
+      *["5", 0, 1.5].map { |value| [{ validation: { max_errors: value } }, max_errors] }
+    ].each do |config, message|
+      assert_equal [[2, "core/config-error", true, message]], outcome(lint({ "q.gql" => "query Q { other }" }, config: { version: 1, **config })), config
     end
   end
 
@@ -322,6 +501,18 @@ class OperationLintTest < Minitest::Test
 
   def schema
     @schema ||= GraphQL::Schema.from_definition(SCHEMA)
+  end
+
+  def with_file(name, text)
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, name)
+      File.write(path, text)
+      yield path
+    end
+  end
+
+  def outcome(result)
+    result.diagnostics.map { |item| [result.exit_status, item.rule_id, item.fatal?, item.message] }
   end
 
   def ids(result)
