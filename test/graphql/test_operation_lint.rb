@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "tmpdir"
 require "graphql/operation_lint"
 
 class OperationLintTest < Minitest::Test
@@ -246,6 +247,61 @@ class OperationLintTest < Minitest::Test
     assert_equal "shared.gql", finding.first.location.path
     assert_equal "Avoid `User.friends`.", finding.first.message
     refute_includes ids(lint(documents, rules: options)), "app/limit-friends"
+  end
+
+  def test_exclude_only_and_except_narrow_what_is_reported
+    documents = { "a/q.gql" => "query one { user { legacy missing } }", "b/q.gql" => "query two { user { legacy } }" }
+    found = lambda do |settings = {}, **config|
+      rules = { "naming-convention" => "warning", "no-deprecated" => "warning", "spec/fields-on-correct-type" => "error" }.merge(settings)
+      lint(documents, schema: schema, config: { version: 1, extends: [], rules: rules, **config })
+        .diagnostics.map { |item| "#{File.dirname(item.location.path)} #{item.rule_id}" }.sort
+    end
+    all = ["a naming-convention", "a no-deprecated", "a spec/fields-on-correct-type", "b naming-convention", "b no-deprecated"]
+
+    assert_equal all, found.call
+    assert_equal all.values_at(1, 2, 3, 4), found.call({ "naming-convention" => { "exclude" => ["a/**"] } })
+    assert_equal all.values_at(0, 2, 3), found.call({ "no-deprecated" => { "exclude" => ["User.*"] } })
+    assert_equal all.values_at(0, 1, 3, 4), found.call({ "spec/fields-on-correct-type" => { "exclude" => ["a/*.gql"] } })
+    assert_equal all.values_at(1, 4), found.call(only: ["no-deprecated"])
+    assert_equal all.values_at(0, 2, 3), found.call(except: ["no-deprecated"])
+  end
+
+  def test_an_unknown_rule_is_a_configuration_error_with_a_suggestion
+    result = lint({ "q.gql" => "query Q { other }" }, rules: { "no-deprecate" => "error" })
+    assert_equal 2, result.exit_status
+    assert_equal "Unknown operation rule `no-deprecate`. Did you mean no-deprecated?", result.diagnostics.fetch(0).message
+  end
+
+  def test_a_rule_that_raises_is_reported_once_and_the_others_still_run
+    rule = Class.new(GraphQL::OperationLint::Rule) do
+      id "app/broken"
+      def on_field(field) = raise("cannot check #{field.node.name}")
+    end
+    GraphQL::OperationLint.register_rule(rule)
+    result = lint({ "q.gql" => "query q { a b }" }, rules: { "app/broken" => "warning" })
+
+    assert_equal 1, result.exit_status
+    assert_equal ["Rule `app/broken` failed: cannot check a"],
+      result.diagnostics.select { |item| item.rule_id == "core/rule-error" }.map(&:message)
+    assert_includes ids(result), "naming-convention"
+  end
+
+  def test_rake_task_fails_when_an_operation_has_errors
+    require "graphql/operation_lint/rake_task"
+    Dir.mktmpdir do |directory|
+      document = File.join(directory, "q.graphql")
+      GraphQL::OperationLint::RakeTask.new(:operation_lint_test) do |task|
+        task.config = { version: 1, extends: [], documents: { include: [document] } }
+        task.overrides = { "rules" => { "no-anonymous-operations" => "error" } }
+      end
+      task = Rake::Task[:operation_lint_test]
+
+      File.write(document, "query Q { a }")
+      capture_io { task.execute }
+      File.write(document, "{ a }")
+      output, = capture_io { assert_equal 1, assert_raises(SystemExit) { task.execute }.status }
+      assert_includes output, "no-anonymous-operations"
+    end
   end
 
   def test_invalid_options_and_yaml_keys_are_configuration_errors
