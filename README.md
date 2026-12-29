@@ -51,7 +51,7 @@ documents:
 
 Globs can also match JavaScript, TypeScript, Vue, and Svelte files, as in `src/**/*.{ts,tsx}`. The linter reads the operations in templates that are marked with `gql`, `graphql`, or `/* GraphQL */`, and reports problems at their line in that file. It ignores interpolations such as `${UserFields}` and finds the fragments by name. A template that cannot be read because a `${...}` stands for a part of an operation, such as a field name, is reported as `core/limited-input` with severity `info`, and not checked. A fragment in a file that calls `readFragment`, `writeFragment`, `updateFragment`, or `watchFragment` of Apollo Client counts as used. Templates that hold only type definitions are left out. Rules about files, such as `match-document-filename`, can `exclude` these paths. `exclude` the files that a code generator writes, such as `src/generated/graphql.tsx`, from `documents`, because they repeat every operation.
 
-Directives and fields that only the client knows, such as `@client` and `@connection` of Apollo Client, need a definition. Write them to an SDL file and add it to `schema.sources`, as in `[schema.graphql, client.graphql]`:
+Operations are validated as Apollo Client sends them, which is without the parts marked with `@client` and without `@connection`, `@nonreactive`, and `@unmask`. To check the local fields too, or to use other directives that only the client knows, write their definitions to an SDL file and add it to `schema.sources`, as in `[schema.graphql, client.graphql]`:
 
 ```graphql
 directive @connection(key: String!, filter: [String!]) on FIELD
