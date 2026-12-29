@@ -128,12 +128,17 @@ module GraphQL
           options
         end
 
+        # The Relay compiler wants the names of operations and fragments to start with that of the file.
         def on_operation(event)
+          return if event.document_definition.relay?
+
           rule = options[:operations].merge(options.fetch(event.node.operation_type.to_sym, {}))
           check(event, "operation", rule)
         end
 
         def on_fragment(event)
+          return if event.document_definition.relay?
+
           check(event, "fragment", options[:fragments])
           name = event.node.name
           type = event.node.type.name

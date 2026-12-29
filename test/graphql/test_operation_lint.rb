@@ -168,6 +168,17 @@ class OperationLintTest < Minitest::Test
     assert_match(/get-user.query.gql/, diagnostic(result, "match-document-filename").message)
   end
 
+  def test_relay_prescribes_the_names_of_operations_and_fragments
+    text = "`query usersRoutes_ListQuery($Bad: Int) { user { ...user_User } } fragment user_User on User { id }`"
+    rules = { "naming-convention" => { options: { fragment_type_prefix: true } } }
+    names = lambda do |tag|
+      found = lint({ "a.js" => tag + text }, rules: rules).diagnostics.select { |item| item.rule_id == "naming-convention" }
+      found.map { |item| item.message[/`(.+?)`/, 1] }.sort
+    end
+    assert_equal %w[Bad user_User user_User usersRoutes_ListQuery], names.("gql")
+    assert_equal %w[Bad], names.("graphql")
+  end
+
   def test_a_filename_can_keep_the_acronyms_of_the_name
     documents = { "GetCRMUser.gql" => "query GetCRMUser { user { name } }", "GetCrmTeam.gql" => "query GetCRMTeam { user { name } }" }
     mismatches = lambda do |style|

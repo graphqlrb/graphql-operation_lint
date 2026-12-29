@@ -61,6 +61,8 @@ extend type Query { isLoggedIn: Boolean }
 
 This works beside SDL only. Write other sources as SDL first with `--emit-generated-sdl schema.graphql`.
 
+Operations in ``graphql`...` `` templates are validated as Relay sends them. The arguments that `@arguments` passes take the place of the variables in `@argumentDefinitions`, and the other directives of Relay, such as `@refetchable` and `@required`, go away. `naming-convention` accepts the names of these operations and fragments, because the Relay compiler wants them to start with the name of the file.
+
 See the [rule reference](docs/rules.md) for configurable checks and options, and the [shared configuration](https://github.com/graphqlrb/graphql-lint_core/blob/main/docs/configuration.md) for schema sources, `ignore` entries, and output formats. Use `rules` to see preset membership. Choose `strict` for filename, document layout, and selection limits. Choose `all` to enable every rule with its default options, except `no-unused-fields`.
 
 If the repository has the schema and the operations of all its clients, turn on `no-unused-fields: warning` to find the fields that you can remove.
