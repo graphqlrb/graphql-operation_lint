@@ -187,7 +187,7 @@ module GraphQL
           actual = File.basename(document.path)
           expected = Core::Naming.convert(definition.name, options[:style]) +
             options[:suffixes].fetch(definition.kind, "") + File.extname(actual)
-          return if actual == expected
+          return if options[:style] == "as_is" ? actual == expected : Core::Naming.equivalent?(actual, expected)
 
           report(definition_target(definition), :mismatch, actual: actual, expected: expected,
             data: { expected_filename: expected })

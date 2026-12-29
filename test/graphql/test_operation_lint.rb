@@ -145,6 +145,16 @@ class OperationLintTest < Minitest::Test
     assert_match(/get-user.query.gql/, diagnostic(result, "match-document-filename").message)
   end
 
+  def test_a_filename_can_keep_the_acronyms_of_the_name
+    documents = { "GetCRMUser.gql" => "query GetCRMUser { user { name } }", "GetCrmTeam.gql" => "query GetCRMTeam { user { name } }" }
+    mismatches = lambda do |style|
+      lint(documents, rules: { "match-document-filename" => { options: { style: style } } })
+        .diagnostics.select { |item| item.rule_id == "match-document-filename" }.map { |item| item.location.path }
+    end
+    assert_empty mismatches.call("PascalCase")
+    assert_equal ["GetCrmTeam.gql"], mismatches.call("as_is")
+  end
+
   def test_file_rules_can_count_and_ignore_fragments
     documents = { "user.gql" => "query GetUser { user { ...Parts } } fragment Parts on User { name }" }
     result = lint(documents, rules: {
