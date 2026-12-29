@@ -38,7 +38,7 @@ rules:
   no-deprecated: error
 ```
 
-With `fragment_resolution: global`, a file sees the fragments of every document. If several files define a fragment of the same name, a comment such as `#import "./user.fragment.graphql"` selects one. `same_file` ignores fragments of other files.
+With `fragment_resolution: global`, a file sees the fragments of every document. If several files define a fragment of the same name, a comment such as `#import "./user.fragment.graphql"` selects one. Without such a comment, the spread is an error unless all the definitions are equal. `same_file` ignores fragments of other files.
 
 If the paths of these comments start with an alias of your bundler, such as `~`, set its directory. For a list, the first directory that has the file counts:
 

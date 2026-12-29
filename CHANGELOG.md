@@ -15,3 +15,4 @@
 - Do not report a syntax error in a JavaScript template in which a `${...}` stands for a part of an operation. An `info` says that it was not checked.
 - Do not call a fragment unused in a JavaScript file that reads or writes fragments in the cache of Apollo Client.
 - Suggest to exclude a JavaScript file from `documents` when it repeats a definition of a `.graphql` file, because a code generator may have written it.
+- Check operations that spread a fragment with several equal definitions, such as those of a `.graphql` file and of the code generated from it. They were reported as unclear.
