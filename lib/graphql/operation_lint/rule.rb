@@ -25,6 +25,14 @@ module GraphQL
 
       def place(definition) = "#{definition.path}:#{definition.location.line}"
 
+      # Code generators repeat the definitions of .graphql files in templates.
+      def generated_hint(*definitions)
+        copies = definitions.select { |item| Core::TemplateLiterals::EXTENSIONS.include?(File.extname(item.path)) }
+        return unless copies.one? && definitions.map { |item| item.node.to_query_string }.uniq.one?
+
+        "If a code generator wrote `#{copies.first.path}`, exclude it from `documents`."
+      end
+
       def matching_glob?(patterns, value)
         patterns.any? { |pattern| File.fnmatch?(pattern, value, Core::Documents::FileSource::FLAGS) }
       end

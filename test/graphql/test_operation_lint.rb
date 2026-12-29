@@ -82,6 +82,16 @@ class OperationLintTest < Minitest::Test
     assert_equal "Update the document to satisfy the GraphQL validation rule.", finding.suggestion
   end
 
+  def test_a_duplicate_that_a_code_generator_may_have_written_says_so
+    text = "query GetUser { user { ...Shared } }\nfragment Shared on User { name }"
+    hints = ->(documents) { lint(documents).diagnostics.select { |item| item.rule_id.start_with?("unique-") }.map(&:suggestion).uniq }
+    assert_equal ["If a code generator wrote `a%b.api.ts`, exclude it from `documents`."], hints.({ "a.graphql" => text, "a%b.api.ts" => "gql`\n  #{text.sub(" {", "{ ")}`" })
+    others = ["Use a name that is unique in the selected scope.", "Use a unique name and update the corresponding fragment spreads."]
+    assert_equal others, hints.({ "a.graphql" => text, "b.ts" => "gql`#{text.sub("on User {", "on User { id").sub("{ ...", "{ id ...")}`" })
+    assert_equal others, hints.({ "a.graphql" => text, "b.graphql" => text })
+    assert_equal others, hints.({ "a.ts" => "gql`#{text}`", "b.ts" => "gql`#{text}`" })
+  end
+
   def test_duplicates_report_related_definition_and_can_use_directory_scope
     documents = {
       "a/user.gql" => "query GetUser { user { name } } fragment Shared on User { name }",

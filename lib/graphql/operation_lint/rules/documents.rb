@@ -22,7 +22,7 @@ module GraphQL
             next if first.equal?(operation)
 
             report(definition_target(operation), :duplicate, location: :name, name: operation.name, place: place(first),
-              related: [{ location: first.location, message: "First definition" }])
+              suggestion: generated_hint(first, operation), related: [{ location: first.location, message: "First definition" }])
           end
         end
       end
@@ -42,7 +42,7 @@ module GraphQL
             next if first.equal?(fragment)
 
             report(definition_target(fragment), :duplicate, location: :name, name: fragment.name, place: place(first),
-              related: [{ location: first.location, message: "First definition" }])
+              suggestion: generated_hint(first, fragment), related: [{ location: first.location, message: "First definition" }])
           end
         end
       end
