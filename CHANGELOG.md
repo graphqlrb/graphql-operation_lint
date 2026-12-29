@@ -12,3 +12,5 @@
 - Do not call a variable unused that an unknown field takes, or that a fragment without a clear definition may take.
 - Set `documents.aliases` to the directories of your bundler's aliases, such as `~`, and `#import` comments that use them select the right one of several fragments of a name. In GitLab's frontend, 108 spreads were reported as unclear.
 - Do not call a fragment unused, or used in one place, that an unclear spread may take.
+- Do not report a syntax error in a JavaScript template in which a `${...}` stands for a part of an operation. An `info` says that it was not checked.
+- Do not call a fragment unused in a JavaScript file that reads or writes fragments in the cache of Apollo Client.
