@@ -40,6 +40,15 @@ rules:
 
 With `fragment_resolution: global`, a file sees the fragments of every document. If several files define a fragment of the same name, a comment such as `#import "./user.fragment.graphql"` selects one. `same_file` ignores fragments of other files.
 
+If the paths of these comments start with an alias of your bundler, such as `~`, set its directory. For a list, the first directory that has the file counts:
+
+```yaml
+documents:
+  aliases:
+    "~": app/assets/javascripts
+    ee_else_ce: [ee/app/assets/javascripts, app/assets/javascripts]
+```
+
 Globs can also match JavaScript, TypeScript, Vue, and Svelte files, as in `src/**/*.{ts,tsx}`. The linter reads the operations in templates that are marked with `gql`, `graphql`, or `/* GraphQL */`, and reports problems at their line in that file. It ignores interpolations such as `${UserFields}` and finds the fragments by name. Templates that hold only type definitions are left out. Rules about files, such as `match-document-filename`, can `exclude` these paths. `exclude` the files that a code generator writes, such as `src/generated/graphql.tsx`, from `documents`, because they repeat every operation.
 
 Directives and fields that only the client knows, such as `@client` and `@connection` of Apollo Client, need a definition. Write them to an SDL file and add it to `schema.sources`, as in `[schema.graphql, client.graphql]`:

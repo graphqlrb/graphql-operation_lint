@@ -59,7 +59,7 @@ module GraphQL
 
         def finish(set)
           set.fragments.each do |fragment|
-            next unless set.operations_for(fragment).empty?
+            next if set.operations_for(fragment).any? || set.candidate?(fragment)
             next if matching_glob?(options[:ignore], fragment.name) || matching_glob?(options[:ignore_paths], fragment.path)
 
             report(definition_target(fragment), :unused, location: :name, name: fragment.name)
@@ -78,7 +78,7 @@ module GraphQL
         def finish(set)
           by_definition = set.spreads.group_by { |node| set.resolve(node) }
           by_definition.each do |fragment, spreads|
-            next unless fragment && spreads.length == 1
+            next if fragment.nil? || spreads.length > 1 || set.candidate?(fragment)
 
             spread = spreads.first
             owner = set.owner(spread)

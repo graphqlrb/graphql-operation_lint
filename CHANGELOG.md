@@ -10,3 +10,5 @@
 - Say in `unique-operation-name` and `unique-fragment-name` where the first definition is.
 - Read no schema from templates, such as the `typeDefs` of Apollo Server, and no regular expression that contains ``gql` ``.
 - Do not call a variable unused that an unknown field takes, or that a fragment without a clear definition may take.
+- Set `documents.aliases` to the directories of your bundler's aliases, such as `~`, and `#import` comments that use them select the right one of several fragments of a name. In GitLab's frontend, 108 spreads were reported as unclear.
+- Do not call a fragment unused, or used in one place, that an unclear spread may take.

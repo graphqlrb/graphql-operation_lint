@@ -14,7 +14,7 @@ module GraphQL
     DEFAULTS = {
       "extends" => ["recommended"],
       "schema" => { "sources" => [], "prelude" => [], "skip_checks" => [] },
-      "documents" => { "include" => [], "exclude" => [], "fragment_resolution" => "global" },
+      "documents" => { "include" => [], "exclude" => [], "fragment_resolution" => "global", "aliases" => {} },
       "validation" => { "timeout" => 5, "max_errors" => 100 }
     }.freeze
 

@@ -117,7 +117,8 @@ module GraphQL
       def load_documents
         settings = @settings.fetch("documents")
         source = @documents || Core::Documents::FileSource.new(include: settings.fetch("include"), exclude: settings.fetch("exclude"))
-        set = Core::Documents::DocumentSet.new(source, fragment_resolution: settings.fetch("fragment_resolution"))
+        set = Core::Documents::DocumentSet.new(source, fragment_resolution: settings.fetch("fragment_resolution"),
+          aliases: settings.fetch("aliases"))
         if set.sources.empty? && set.diagnostics.empty?
           raise Core::InputError, "No GraphQL documents match the specified input."
         end

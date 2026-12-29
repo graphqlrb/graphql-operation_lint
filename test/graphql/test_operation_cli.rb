@@ -57,6 +57,23 @@ class OperationLintCLITest < Minitest::Test
     end
   end
 
+  def test_aliases_are_relative_to_the_configuration_file
+    with_project do |directory|
+      { "ee/bits.gql" => "fragment Bits on Query { name }", "ce/bits.gql" => "fragment Bits on Query { name }",
+        "ce/query.gql" => "#import '~/bits.gql'\nquery GetName { ...Bits }" }.each do |path, text|
+        FileUtils.mkdir_p(File.join(directory, "app", File.dirname(path)))
+        File.write(File.join(directory, "app", path), text)
+      end
+      File.write(File.join(directory, "app/lint.yml"), <<~YAML)
+        version: 1
+        extends: []
+        documents: { include: ['**/*.gql'], aliases: { "~": ce } }
+      YAML
+      stdout, stderr, status = cli(directory, "--config", "app/lint.yml", "--format", "json")
+      assert_equal 0, status, stdout + stderr
+    end
+  end
+
   def test_cli_honors_suppression_and_baseline
     with_project do |directory|
       File.write(File.join(directory, ".graphql-operation-lint.yml"), <<~YAML)

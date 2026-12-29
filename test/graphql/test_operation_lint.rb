@@ -99,6 +99,18 @@ class OperationLintTest < Minitest::Test
     refute_includes ids(scoped), "unique-operation-name"
   end
 
+  def test_fragments_that_an_unclear_spread_may_take_are_not_unused_or_in_one_place
+    documents = {
+      "a/bits.gql" => "fragment Bits on User { ...Leaf }",
+      "b/bits.gql" => "fragment Bits on User { id }",
+      "leaf.gql" => "fragment Leaf on User { name }",
+      "dead.gql" => "fragment Dead on User { id }",
+      "q.gql" => "query GetUser { user { ...Bits } }"
+    }
+    result = lint(documents, rules: { "no-unused-fragments" => "warning", "no-one-place-fragments" => "warning" })
+    assert_equal ["Fragment `Dead` is unused."], result.diagnostics.grep(->(item) { item.rule_id.start_with?("no-") }).map(&:message)
+  end
+
   def test_unused_and_one_place_fragments_follow_actual_spread_nodes
     documents = {
       "a.gql" => "query GetUser { user { ...Used ...Used } }",
@@ -509,6 +521,9 @@ class OperationLintTest < Minitest::Test
       [{ documents: { include: "a" } }, "documents.include must be a list of strings."],
       [{ documents: { exclude: [1] } }, "documents.exclude must be a list of strings."],
       [{ documents: { fragment_resolution: "local" } }, "documents.fragment_resolution must be one of global, same_file."],
+      *["app", { "~" => 1 }, { "~" => [nil] }].map do |value|
+        [{ documents: { aliases: value } }, "documents.aliases must map each name to a directory or a list of directories."]
+      end,
       [{ schema: { source: [] } }, "Unknown setting schema.source. Did you mean \"sources\"?"],
       [{ schema: { prelude: "a" } }, "schema.prelude must be a list of strings."],
       [{ schema: { skip_checks: "a" } }, "schema.skip_checks must be a list of strings."],
