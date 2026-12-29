@@ -9,7 +9,7 @@ module GraphQL
         description "Operation names must be unique in the selected scope."
         default_severity :error
         option :scope, type: :enum, values: %w[project directory], default: "project"
-        message :duplicate, "Operation `%{name}` is already defined."
+        message :duplicate, "Operation `%{name}` is already defined in `%{place}`."
         suggestion :duplicate, "Use a name that is unique in the selected scope."
 
         def finish(set)
@@ -21,7 +21,7 @@ module GraphQL
             first = seen[key] ||= operation
             next if first.equal?(operation)
 
-            report(definition_target(operation), :duplicate, location: :name, name: operation.name,
+            report(definition_target(operation), :duplicate, location: :name, name: operation.name, place: place(first),
               related: [{ location: first.location, message: "First definition" }])
           end
         end
@@ -32,7 +32,7 @@ module GraphQL
         category :fragment
         description "Fragment names must be unique in the document set."
         default_severity :error
-        message :duplicate, "Fragment `%{name}` is already defined."
+        message :duplicate, "Fragment `%{name}` is already defined in `%{place}`."
         suggestion :duplicate, "Use a unique name and update the corresponding fragment spreads."
 
         def finish(set)
@@ -41,7 +41,7 @@ module GraphQL
             first = seen[fragment.name] ||= fragment
             next if first.equal?(fragment)
 
-            report(definition_target(fragment), :duplicate, location: :name, name: fragment.name,
+            report(definition_target(fragment), :duplicate, location: :name, name: fragment.name, place: place(first),
               related: [{ location: first.location, message: "First definition" }])
           end
         end

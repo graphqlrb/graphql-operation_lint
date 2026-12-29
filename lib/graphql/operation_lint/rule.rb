@@ -23,6 +23,8 @@ module GraphQL
         )
       end
 
+      def place(definition) = "#{definition.path}:#{definition.location.line}"
+
       def matching_glob?(patterns, value)
         patterns.any? { |pattern| File.fnmatch?(pattern, value, Core::Documents::FileSource::FLAGS) }
       end

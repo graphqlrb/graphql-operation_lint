@@ -40,7 +40,7 @@ rules:
 
 With `fragment_resolution: global`, a file sees the fragments of every document. If several files define a fragment of the same name, a comment such as `#import "./user.fragment.graphql"` selects one. `same_file` ignores fragments of other files.
 
-Globs can also match JavaScript, TypeScript, Vue, and Svelte files, as in `src/**/*.{ts,tsx}`. The linter reads the operations in templates that are marked with `gql`, `graphql`, or `/* GraphQL */`, and reports problems at their line in that file. It ignores interpolations such as `${UserFields}` and finds the fragments by name. Rules about files, such as `match-document-filename`, can `exclude` these paths.
+Globs can also match JavaScript, TypeScript, Vue, and Svelte files, as in `src/**/*.{ts,tsx}`. The linter reads the operations in templates that are marked with `gql`, `graphql`, or `/* GraphQL */`, and reports problems at their line in that file. It ignores interpolations such as `${UserFields}` and finds the fragments by name. Templates that hold only type definitions are left out. Rules about files, such as `match-document-filename`, can `exclude` these paths. `exclude` the files that a code generator writes, such as `src/generated/graphql.tsx`, from `documents`, because they repeat every operation.
 
 See the [rule reference](docs/rules.md) for configurable checks and options, and the [shared configuration](https://github.com/graphqlrb/graphql-lint_core/blob/main/docs/configuration.md) for schema sources, `ignore` entries, and output formats. Use `rules` to see preset membership. Choose `strict` for filename, document layout, and selection limits. Choose `all` to enable every rule with its default options, except `no-unused-fields`.
 

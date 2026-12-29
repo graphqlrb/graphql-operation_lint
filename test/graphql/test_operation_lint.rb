@@ -90,6 +90,7 @@ class OperationLintTest < Minitest::Test
     result = lint(documents)
     duplicates = result.diagnostics.select { |diagnostic| diagnostic.rule_id.start_with?("unique-") }
     assert_equal %w[unique-operation-name unique-fragment-name], duplicates.map(&:rule_id)
+    assert_equal ["Operation `GetUser` is already defined in `a/user.gql:1`.", "Fragment `Shared` is already defined in `a/user.gql:1`."], duplicates.map(&:message)
     duplicates.each do |diagnostic|
       assert_equal "b/user.gql", diagnostic.location.path
       assert_equal "a/user.gql", diagnostic.related.first.fetch(:location).path
