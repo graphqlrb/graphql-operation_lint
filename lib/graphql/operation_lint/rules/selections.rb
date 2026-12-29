@@ -45,6 +45,36 @@ module GraphQL
         end
       end
 
+      class NoUnusedFields < Rule
+        id "no-unused-fields"
+        category :selection
+        description "Report schema fields that no document selects. Turn this on where the documents of all clients are available. A field that is selected through an interface is used in every type that implements it."
+        default_severity :warning
+        requires_schema true
+        message :unused, "No document selects the field `%{coordinate}`."
+        suggestion :unused, "Remove the field, or list it under `exclude` if other clients select it."
+
+        def setup(context)
+          super
+          @selected = Set.new
+        end
+
+        def on_field(event)
+          @selected << event.coordinate
+        end
+
+        def finish
+          context.index.types.each_value do |type|
+            type.fields.each_value do |field|
+              next if field.builtin? || field.prelude?
+              next if [type.name, *type.interfaces].any? { |owner| @selected.include?("#{owner}.#{field.name}") }
+
+              report(field, :unused, location: :name)
+            end
+          end
+        end
+      end
+
       class RequireSelections < Rule
         id "require-selections"
         category :selection

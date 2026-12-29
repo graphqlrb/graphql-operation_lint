@@ -42,7 +42,9 @@ With `fragment_resolution: global`, a file sees the fragments of every document.
 
 Globs can also match JavaScript, TypeScript, Vue, and Svelte files, as in `src/**/*.{ts,tsx}`. The linter reads the operations in templates that are marked with `gql`, `graphql`, or `/* GraphQL */`, and reports problems at their line in that file. It ignores interpolations such as `${UserFields}` and finds the fragments by name. Rules about files, such as `match-document-filename`, can `exclude` these paths.
 
-See the [rule reference](docs/rules.md) for configurable checks and options, and the [shared configuration](https://github.com/graphqlrb/graphql-lint_core/blob/main/docs/configuration.md) for schema sources, `ignore` entries, and output formats. Use `rules` to see preset membership. Choose `strict` for filename, document layout, and selection limits. Choose `all` to enable every rule with its default options.
+See the [rule reference](docs/rules.md) for configurable checks and options, and the [shared configuration](https://github.com/graphqlrb/graphql-lint_core/blob/main/docs/configuration.md) for schema sources, `ignore` entries, and output formats. Use `rules` to see preset membership. Choose `strict` for filename, document layout, and selection limits. Choose `all` to enable every rule with its default options, except `no-unused-fields`.
+
+If the repository has the schema and the operations of all its clients, turn on `no-unused-fields: warning` to find the fields that you can remove.
 
 ```sh
 bundle exec ruby exe/graphql-operation-lint check --format github --format sarif:operations.sarif

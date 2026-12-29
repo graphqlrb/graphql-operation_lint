@@ -37,7 +37,8 @@ module GraphQL
       Rules::UniqueOperationName, Rules::UniqueFragmentName, Rules::NoUnusedFragments, Rules::NoOnePlaceFragments,
       Rules::NoDeprecated, Rules::NoAnonymousOperations, Rules::NamingConvention, Rules::MatchDocumentFilename,
       Rules::MaxOperationsPerFile, Rules::LoneExecutableDefinition, Rules::SelectionSetDepth, Rules::MaxAliases,
-      Rules::MaxRootFields, Rules::MaxSelections, Rules::RequireSelections, Rules::NoDuplicateFields, Rules::RestrictedFields
+      Rules::MaxRootFields, Rules::MaxSelections, Rules::RequireSelections, Rules::NoDuplicateFields, Rules::RestrictedFields,
+      Rules::NoUnusedFields
     ].to_h { |rule| [rule.id, rule] }.merge(Rules::SpecBridge::RULES).freeze
     BUILT_INS.each do |id, rule|
       section = id.start_with?("spec/") ? "graphql-validation" : id

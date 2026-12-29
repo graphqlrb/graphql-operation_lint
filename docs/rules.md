@@ -130,6 +130,13 @@ A fragment spread only once can be inlined.
 
 Default severity `warning`.
 
+### `no-unused-fields`
+
+Report schema fields that no document selects. Turn this on where the documents of all clients are available. A field that is selected through an interface is used in every type that implements it.
+
+Default severity `warning`.
+This rule requires a schema.
+
 ### `no-unused-fragments`
 
 Every fragment must be reachable from an operation.

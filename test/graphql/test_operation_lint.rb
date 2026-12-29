@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "tempfile"
 require "tmpdir"
 require "graphql/operation_lint"
 
@@ -29,6 +30,31 @@ class OperationLintTest < Minitest::Test
   def test_operation_api_works_without_loading_other_products
     assert defined?(GraphQL::OperationLint), "The gem should expose GraphQL::OperationLint"
     assert_respond_to GraphQL::OperationLint, :lint_documents
+  end
+
+  def test_finds_schema_fields_that_no_document_selects
+    types = <<~GRAPHQL
+      type Query { node: Node actor: Actor user: User old: Int }
+      interface Node { id: ID age: Int }
+      type User implements Node { id: ID age: Int email: String }
+      type Bot implements Node { id: ID age: Int owner: User }
+      union Actor = User | Bot
+      input By { a: Int }
+    GRAPHQL
+    documents = { "a.graphql" => "query A { node { id } actor { ... on Bot { age } } user { __typename } nope }",
+                  "b.graphql" => "fragment Unused on Bot { owner { __typename } }" }
+    lint_fields = lambda do |settings|
+      Tempfile.create(["schema", ".graphql"]) do |file|
+        File.write(file.path, types)
+        result = lint(documents, schema: file.path, config: { version: 1, extends: [], rules: { "no-unused-fields" => settings } })
+        result.diagnostics.sort_by(&:coordinate)
+      end
+    end
+    findings = lint_fields.call("warning")
+    assert_equal ["Node.age", "Query.old", "User.age", "User.email"], findings.map(&:coordinate)
+    assert_equal "No document selects the field `User.email`.", findings.last.message
+    assert_equal [3, 45], [findings.last.location.line, findings.last.location.column]
+    assert_equal ["Node.age"], lint_fields.call({ "exclude" => ["User.*", "Query.*"] }).map(&:coordinate)
   end
 
   def test_recommended_rules_run_without_schema
