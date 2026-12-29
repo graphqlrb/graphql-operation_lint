@@ -168,6 +168,23 @@ class OperationLintTest < Minitest::Test
     assert_match(/get-user.query.gql/, diagnostic(result, "match-document-filename").message)
   end
 
+  def test_relay_adds_fields_to_operations
+    types = GraphQL::Schema.from_definition(<<~GRAPHQL)
+      type Query { node(id: ID): User users: Users nodes: Int }
+      type Users { edges: [Edge] pageInfo: PageInfo total: Int }
+      type Edge { cursor: String node: User }
+      type PageInfo { endCursor: String }
+      type User { id: ID key: ID name: String }
+    GRAPHQL
+    rules = { "no-unused-fields" => "warning", "require-selections" => { options: { fields: %w[id key] } } }
+    found = lambda do |tag|
+      result = lint({ "a.js" => "#{tag}`query A { users { edges { node { name } } } }`" }, schema: types, rules: rules)
+      result.diagnostics.map { |item| item.data[:field] || item.coordinate }.sort
+    end
+    assert_equal %w[Edge.cursor PageInfo.endCursor Query.node Query.nodes User.id User.key Users.pageInfo Users.total id key], found.("gql")
+    assert_equal %w[Query.nodes User.key Users.total key], found.("graphql")
+  end
+
   def test_relay_prescribes_the_names_of_operations_and_fragments
     text = "`query usersRoutes_ListQuery($Bad: Int) { user { ...user_User } } fragment user_User on User { id }`"
     rules = { "naming-convention" => { options: { fragment_type_prefix: true } } }

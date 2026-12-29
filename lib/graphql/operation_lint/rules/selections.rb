@@ -68,6 +68,7 @@ module GraphQL
             type.fields.each_value do |field|
               next if field.builtin? || field.prelude?
               next if [type.name, *type.interfaces].any? { |owner| @selected.include?("#{owner}.#{field.name}") }
+              next if context.document_set.adds?(field.coordinate)
 
               report(field, :unused, location: :name)
             end
@@ -106,6 +107,7 @@ module GraphQL
           return if options[:ignore_types].match?(type.coordinate)
 
           required = options[:fields] & type.fields.keys
+          required -= ["id"] if event.document_definition.relay? # The Relay compiler adds it.
           return if required.empty?
 
           missing = [event.node, *enclosing].reduce(required) { |fields, node| fields - @resolver.selected_fields(node, type) }
