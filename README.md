@@ -42,6 +42,16 @@ With `fragment_resolution: global`, a file sees the fragments of every document.
 
 Globs can also match JavaScript, TypeScript, Vue, and Svelte files, as in `src/**/*.{ts,tsx}`. The linter reads the operations in templates that are marked with `gql`, `graphql`, or `/* GraphQL */`, and reports problems at their line in that file. It ignores interpolations such as `${UserFields}` and finds the fragments by name. Templates that hold only type definitions are left out. Rules about files, such as `match-document-filename`, can `exclude` these paths. `exclude` the files that a code generator writes, such as `src/generated/graphql.tsx`, from `documents`, because they repeat every operation.
 
+Directives and fields that only the client knows, such as `@client` and `@connection` of Apollo Client, need a definition. Write them to an SDL file and add it to `schema.sources`, as in `[schema.graphql, client.graphql]`:
+
+```graphql
+directive @connection(key: String!, filter: [String!]) on FIELD
+directive @client(always: Boolean) on FIELD
+extend type Query { isLoggedIn: Boolean }
+```
+
+This works beside SDL only. Write other sources as SDL first with `--emit-generated-sdl schema.graphql`.
+
 See the [rule reference](docs/rules.md) for configurable checks and options, and the [shared configuration](https://github.com/graphqlrb/graphql-lint_core/blob/main/docs/configuration.md) for schema sources, `ignore` entries, and output formats. Use `rules` to see preset membership. Choose `strict` for filename, document layout, and selection limits. Choose `all` to enable every rule with its default options, except `no-unused-fields`.
 
 If the repository has the schema and the operations of all its clients, turn on `no-unused-fields: warning` to find the fields that you can remove.
