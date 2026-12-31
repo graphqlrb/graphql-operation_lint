@@ -120,7 +120,7 @@ This rule requires a schema.
 
 ### `no-duplicate-fields`
 
-Avoid selecting a field twice in the same selection set with the same response key and arguments.
+Avoid selecting a field twice in the same selection set with the same response key, arguments, and directives.
 
 Default severity `warning`.
 

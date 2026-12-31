@@ -299,6 +299,15 @@ class OperationLintTest < Minitest::Test
     assert_equal 1, ids(lint(docs)).count("no-duplicate-fields")
   end
 
+  def test_fields_with_different_directives_are_not_duplicates
+    lines = lambda do |*fields|
+      lint({ "q.gql" => "query Q($a: Boolean!, $b: Boolean!) {\n#{fields.join("\n")}\n}" }).diagnostics
+        .select { |item| item.rule_id == "no-duplicate-fields" }.map { |item| item.location.line }
+    end
+    assert_empty lines.("user @include(if: $a) { id name }", "user @skip(if: $a) { id }", "user @include(if: $b) { name }")
+    assert_equal [3], lines.("other @include(if: $a)", "other @include(if: $a)", "other @include(if: true)")
+  end
+
   def test_restricted_fields_respect_operation_and_path_allowlists
     documents = {
       "q.gql" => "query InternalRead { ...Shared } query ClientRead { ...Shared }",

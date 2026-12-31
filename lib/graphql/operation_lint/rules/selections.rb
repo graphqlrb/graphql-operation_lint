@@ -123,9 +123,9 @@ module GraphQL
         Nodes = GraphQL::Language::Nodes
         id "no-duplicate-fields"
         category :selection
-        description "Avoid selecting a field twice in the same selection set with the same response key and arguments."
+        description "Avoid selecting a field twice in the same selection set with the same response key, arguments, and directives."
         default_severity :warning
-        message :duplicate, "Field `%{field}` is selected more than once with the same response key and arguments."
+        message :duplicate, "Field `%{field}` is selected more than once with the same response key, arguments, and directives."
         suggestion :duplicate, "Combine these selections into one field selection."
 
         def on_operation(event) = check(event)
@@ -140,7 +140,8 @@ module GraphQL
           source = event.document_definition.source
           event.node.selections.grep(Nodes::Field).each do |field|
             response_key = field.alias || field.name
-            key = [field.name, response_key, arguments(field.arguments)]
+            key = [field.name, response_key, arguments(field.arguments),
+              field.directives.map { |directive| [directive.name, arguments(directive.arguments)] }]
             first = seen[key] ||= field
             next if first.equal?(field)
 
